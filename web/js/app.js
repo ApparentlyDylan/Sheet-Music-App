@@ -38,7 +38,8 @@ async function boot() {
 
   // Re-open the last score.
   const last = [...state.scores.values()].sort((a, b) => (b.opened || 0) - (a.opened || 0))[0];
-  if (last?.opened) await V.openScore(last.id);
+  try { if (last?.opened) await V.openScore(last.id); }
+  finally { document.body.classList.remove('booting'); }
 
   // Launch with files (iPadOS "Open in…" via File Handling / share target isn't available to web apps; drag & drop and the picker are).
   if ('launchQueue' in window) {
@@ -281,16 +282,32 @@ function wireStatic() {
   document.addEventListener('panelclose', () => { if (A.anno.active) A.refreshToolbar(); });
 }
 
+export let swReg = null;
 function registerSW() {
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
-  navigator.serviceWorker.register('./sw.js').then((reg) => {
-    reg.addEventListener('updatefound', () => {
-      const nw = reg.installing;
-      nw?.addEventListener('statechange', () => {
-        if (nw.state === 'installed' && navigator.serviceWorker.controller) toast('Update ready — it applies next time you open Stave', 4000);
-      });
-    });
+  const hadController = !!navigator.serviceWorker.controller;
+  // updateViaCache 'none': always ask the server for a newer version, ignoring the HTTP cache.
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+    swReg = reg;
+    reg.update().catch(() => {});
   }).catch(() => {});
+  // iPadOS keeps Home Screen apps alive in the background, so also check whenever Stave comes back.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') swReg?.update().catch(() => {});
+  });
+  // A new version took over: reload into it, unless that would interrupt a performance.
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', async () => {
+    if (!hadController || reloading) return;
+    if (V.viewer.performance || A.anno.active || A.isDrawing()) {
+      toast('Stave was updated — it will apply when you next open the app', 4000);
+      return;
+    }
+    reloading = true;
+    await A.flushAll();
+    if (V.viewer.score) await saveScore(V.viewer.score);
+    location.reload();
+  });
 }
 
 // Save annotations & position when the app is backgrounded (iPadOS may kill it).
@@ -303,4 +320,4 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', () => A.flushAll());
 
 wireStatic();
-boot().catch((e) => { console.error(e); toast('Failed to start: ' + e.message, 8000); });
+boot().catch((e) => { document.body.classList.remove('booting'); console.error(e); toast('Failed to start: ' + e.message, 8000); });

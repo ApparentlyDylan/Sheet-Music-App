@@ -85,6 +85,7 @@ function release(entry) {
   entry.dead = true;
   entry.task?.cancel?.();
   if (entry.canvas && !entry.canvas.isConnected) { entry.canvas.width = 0; entry.canvas.height = 0; }
+  else if (entry.canvas) entry.canvas.dataset.orphan = '1'; // on screen: the viewer frees it when it leaves
 }
 export function purgeAllCanvases() {
   for (const [k, v] of canvasCache) { release(v); canvasCache.delete(k); }

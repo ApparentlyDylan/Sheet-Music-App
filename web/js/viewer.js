@@ -1,7 +1,7 @@
 // The reader: page layout (single / two-up / half-page turns), crop, fast
 // cached rendering, tap & swipe page turns, links/buttons, annotation routing.
 import { state, saveScore, pageOrder, emit } from './store.js';
-import { renderPage, pageSize, thumbnail } from './pdf.js';
+import { renderPage, pageSize, thumbnail, purgeAllCanvases } from './pdf.js';
 import * as A from './annotate.js';
 import { h, clear, toast, iconBtn, btn, confirmDialog } from './ui.js';
 import { uid } from './db.js';
@@ -34,7 +34,8 @@ const dpr = () => Math.min(window.devicePixelRatio || 1, settings().renderQualit
 export function initViewer(stage) {
   V.stage = stage;
   let t;
-  const onResize = () => { clearTimeout(t); t = setTimeout(() => layout(false), 120); };
+  // Never rebuild the page under a pen stroke: wait until it ends.
+  const onResize = () => { clearTimeout(t); t = setTimeout(() => (A.isDrawing() ? onResize() : layout(false)), 120); };
   window.addEventListener('resize', onResize);
   window.visualViewport?.addEventListener('resize', onResize);
   A.anno.onChange = (key) => redrawInk(key);
@@ -263,11 +264,12 @@ export async function layout(fromNav = false, anim = 'none') {
     const canvas = canvases[i] && !canvases[i].isConnected ? canvases[i] : (canvases[i] ? cloneCanvas(canvases[i]) : h('div', { class: 'page-error' }, 'Page could not be rendered'));
     canvas.style.width = t.geom.w + 'px'; canvas.style.height = t.geom.h + 'px';
     const ink = h('canvas', { class: 'ink' });
+    // The live (in-progress stroke) canvas gets its backing store only while a
+    // stroke is being drawn, which keeps iPad Safari's canvas memory budget low.
     const live = h('canvas', { class: 'ink live' });
-    for (const c of [ink, live]) {
-      c.width = Math.round(t.geom.w * d); c.height = Math.round(t.geom.h * d);
-      c.style.width = t.geom.w + 'px'; c.style.height = t.geom.h + 'px';
-    }
+    live.width = 0; live.height = 0;
+    ink.width = Math.round(t.geom.w * d); ink.height = Math.round(t.geom.h * d);
+    for (const c of [ink, live]) { c.style.width = t.geom.w + 'px'; c.style.height = t.geom.h + 'px'; }
     const marks = h('div', { class: 'marks' });
     wrap.append(canvas, ink, live, marks);
     tile.append(wrap);
@@ -286,13 +288,13 @@ export async function layout(fromNav = false, anim = 'none') {
   const old = [...V.stage.querySelectorAll('.tiles')];
   const animName = settings().turnAnimation === 'none' ? 'none' : (anim === 'next' || anim === 'prev') ? settings().turnAnimation : (anim === 'fade' ? 'fade' : 'none');
   if (animName === 'none' || !old.length) {
-    old.forEach(o => o.remove());
+    old.forEach(disposeLayer);
     V.stage.append(layer);
   } else {
     layer.classList.add('enter-' + (animName === 'slide' ? anim : 'fade'));
     V.stage.append(layer);
     requestAnimationFrame(() => layer.classList.add('entered'));
-    setTimeout(() => old.forEach(o => o.remove()), 180);
+    setTimeout(() => old.forEach(disposeLayer), 180);
   }
   // Placeholder elements from a previous setlist item
   V.stage.querySelector('.placeholder-card')?.remove();
@@ -302,9 +304,43 @@ export async function layout(fromNav = false, anim = 'none') {
 function cloneCanvas(src) {
   const c = document.createElement('canvas');
   c.width = src.width; c.height = src.height; c.className = src.className;
-  c.getContext('2d').drawImage(src, 0, 0);
+  c.dataset.clone = '1';
+  const ctx = c.getContext('2d');
+  if (ctx) ctx.drawImage(src, 0, 0);
   return c;
 }
+
+// iPad Safari caps the total memory of all canvases and only reclaims a
+// detached canvas when it is garbage-collected, which can be much later.
+// Once over the cap, new canvases silently get no drawing context, so the
+// pen would draw nothing. Release backing stores explicitly instead. Page
+// canvases still held by the render cache are left alone (it frees them).
+function disposeLayer(layer) {
+  for (const c of layer.querySelectorAll('canvas.ink, canvas[data-clone], canvas[data-orphan]')) { c.width = 0; c.height = 0; }
+  layer.remove();
+}
+
+// Get a 2D context for one of a tile's ink canvases ('ink' or 'live'). If
+// Safari refuses (memory cap), free the page cache and retry on a fresh element.
+function inkContext(t, which) {
+  const el = t[which];
+  const w = Math.round(t.geom.w * t.dpr), hh = Math.round(t.geom.h * t.dpr);
+  if (el.width !== w || el.height !== hh) { el.width = w; el.height = hh; }
+  let ctx = el.getContext('2d');
+  if (ctx) return ctx;
+  console.warn('Canvas memory exhausted; freeing page cache');
+  purgeAllCanvases();
+  const fresh = el.cloneNode(false);
+  fresh.width = w; fresh.height = hh;
+  ctx = fresh.getContext('2d');
+  if (!ctx) return null;
+  el.replaceWith(fresh); el.width = 0; el.height = 0;
+  t[which] = fresh;
+  return ctx;
+}
+// Size the live canvas for a stroke; false if no memory could be had.
+function armLive(t) { return !!inkContext(t, 'live'); }
+function disarmLive(t) { if (t?.live) { t.live.width = 0; t.live.height = 0; } }
 
 async function prefetch(d) {
   if (!V.score) return;
@@ -326,8 +362,8 @@ async function prefetch(d) {
 
 function drawInk(t) {
   const items = A.cachedItems(t.key) || [];
-  const ctx = t.ink.getContext('2d');
-  A.drawItems(ctx, items, t.geom, t.dpr, V.score.layers);
+  const ctx = inkContext(t, 'ink');
+  if (ctx) A.drawItems(ctx, items, t.geom, t.dpr, V.score.layers);
 }
 
 function redrawInk(key) {
@@ -454,10 +490,11 @@ function setupGestures(stage) {
     if (V.score && t && (A.anno.active || (isPen && settings().pencilAutoAnnotate && !V.performance && V.mode === 'read'))) {
       if (!A.anno.active) annotateRequest(true);
       if (!(settings().pencilOnly && e.pointerType === 'touch')) {
+        if (!armLive(t)) { toast('Out of drawing memory. Close and reopen the score.'); e.preventDefault(); return; }
         if (A.pointerDown(t, e)) {
-          stage.setPointerCapture(e.pointerId);
-          g = { annot: true, id: e.pointerId };
-        }
+          try { stage.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+          g = { annot: true, id: e.pointerId, tile: t };
+        } else disarmLive(t);
         e.preventDefault();
         return;
       }
@@ -476,7 +513,7 @@ function setupGestures(stage) {
     clearTimeout(longT);
     if (!g || g.id !== e.pointerId) return;
     const st = g; g = null;
-    if (st.annot) { A.pointerUp(e); return; }
+    if (st.annot) { A.pointerUp(e); disarmLive(st.tile); return; }
     if (e.type === 'pointercancel') return;
     const dx = e.clientX - st.x, dy = e.clientY - st.y;
     const dt = performance.now() - st.t;
@@ -504,6 +541,16 @@ function setupGestures(stage) {
   };
   stage.addEventListener('pointerup', end);
   stage.addEventListener('pointercancel', (e) => { if (g?.annot) A.cancelDrawing(); end(e); });
+  // iPadOS runs its own gesture recognisers (scroll, magnifier loupe, text
+  // selection, Scribble) on touches; if one claims an Apple Pencil stroke the
+  // page gets pointercancel and the stroke vanishes. Claim those touches first.
+  const claim = (e) => {
+    if (e.target.closest?.('.mark, button, a, input')) return;
+    const stylus = [...e.touches].some(tc => tc.touchType === 'stylus');
+    if (g?.annot || A.anno.active || stylus) e.preventDefault();
+  };
+  stage.addEventListener('touchstart', claim, { passive: false });
+  stage.addEventListener('touchmove', claim, { passive: false });
   // Prevent iOS long-press callouts / double-tap zoom on the score.
   stage.addEventListener('contextmenu', e => e.preventDefault());
   stage.addEventListener('dblclick', e => e.preventDefault());

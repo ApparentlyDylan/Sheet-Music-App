@@ -93,7 +93,17 @@ export function openSettings() {
           ['→ ↓ Space PgDn', 'Next page'], ['← ↑ PgUp', 'Previous page'], ['L', 'Scores'], ['/', 'Search'], ['S', 'Setlists'], ['B', 'Bookmarks'],
           ['A', 'Annotate'], ['M', 'Start/stop metronome'], ['T', 'Tools'], ['P', 'Performance mode'], ['⌘Z / ⇧⌘Z', 'Undo / Redo'], ['Esc', 'Close panel'],
         ].map(([k, d]) => h('div', { class: 'shortcut' }, h('kbd', null, k), h('span', null, d)))),
-        h('p', { class: 'hint center' }, 'Stave · an offline sheet music reader'));
+        h('div', { class: 'btn-row center' }, btn('Check for updates', async () => {
+          const { swReg } = await import('./app.js');
+          if (!swReg) { toast('Updates are only available in the installed app'); return; }
+          toast('Checking…');
+          try {
+            await swReg.update();
+            const busy = swReg.installing || swReg.waiting;
+            toast(busy ? 'Downloading update — Stave will reload in a moment' : `You have the latest version (${self.STAVE_VERSION})`, 3500);
+          } catch { toast('Could not reach the server. Try again when online.'); }
+        }, { class: 'small' })),
+        h('p', { class: 'hint center' }, `Stave ${self.STAVE_VERSION || ''} · an offline sheet music reader`));
     },
   }, { id: 'settings', side: 'right', width: 'min(460px, 100vw)', onClose: () => redrawAllInk() });
 }

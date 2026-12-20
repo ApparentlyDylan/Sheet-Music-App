@@ -1,9 +1,10 @@
 // Offline support: app shell is precached; everything else same-origin is cached on first use.
 // User data never passes through here — it lives in IndexedDB on the device.
-const VERSION = 'stave-v3';
+importScripts('./js/version.js');
+const VERSION = 'stave-' + self.STAVE_VERSION;
 const CORE = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
-  './js/app.js', './js/store.js', './js/db.js', './js/ui.js', './js/pdf.js', './js/viewer.js', './js/annotate.js',
+  './js/version.js', './js/app.js', './js/store.js', './js/db.js', './js/ui.js', './js/pdf.js', './js/viewer.js', './js/annotate.js',
   './js/stamps.js', './js/composers.js', './js/library.js', './js/importer.js', './js/darkroom.js', './js/edit.js', './js/backup.js', './js/settings.js',
   './js/tools/audio.js', './js/tools/metronome.js', './js/tools/tuner.js', './js/tools/media.js', './js/tools/panel.js',
   './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs', './vendor/pdflib/pdf-lib.esm.min.js',
@@ -37,8 +38,10 @@ const EXTRA = [
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     const c = await caches.open(VERSION);
-    await c.addAll(CORE);
-    await Promise.all(EXTRA.map(u => c.add(u).catch(() => {})));
+    // cache: 'reload' skips the browser's HTTP cache, so a new version never stores stale files.
+    const fresh = (u) => new Request(u, { cache: 'reload' });
+    await c.addAll(CORE.map(fresh));
+    await Promise.all(EXTRA.map(u => c.add(fresh(u)).catch(() => {})));
     await self.skipWaiting();
   })());
 });
@@ -56,18 +59,15 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // never touch cross-origin requests
   if (req.mode === 'navigate') {
-    // Network first for the page so updates arrive; fall back to cache offline.
-    e.respondWith(fetch(req).then(r => { const copy = r.clone(); caches.open(VERSION).then(c => c.put('./index.html', copy)); return r; })
-      .catch(() => caches.match('./index.html')));
+    // Cache first: Stave opens instantly, even with no or bad Wi-Fi. New versions arrive through
+    // the service worker update check (js/version.js) and the page reloads into them.
+    e.respondWith(caches.match('./index.html').then(r => r || fetch(req)));
     return;
   }
   e.respondWith((async () => {
     const cached = await caches.match(req, { ignoreSearch: true });
-    if (cached) {
-      // Refresh app code in the background (stale-while-revalidate) so the next launch is current.
-      if (/\/(js|css)\//.test(url.pathname)) e.waitUntil(fetch(req).then(r => r.ok && caches.open(VERSION).then(c => c.put(req, r))).catch(() => {}));
-      return cached;
-    }
+    // Files are versioned as a set (see js/version.js), so a cache hit is always consistent.
+    if (cached) return cached;
     const res = await fetch(req);
     if (res.ok && res.type === 'basic') { const copy = res.clone(); e.waitUntil(caches.open(VERSION).then(c => c.put(req, copy))); }
     return res;
