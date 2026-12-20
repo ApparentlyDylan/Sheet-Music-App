@@ -1,0 +1,75 @@
+// Offline support: app shell is precached; everything else same-origin is cached on first use.
+// User data never passes through here — it lives in IndexedDB on the device.
+const VERSION = 'stave-v1';
+const CORE = [
+  './', './index.html', './manifest.webmanifest', './css/app.css',
+  './js/app.js', './js/store.js', './js/db.js', './js/ui.js', './js/pdf.js', './js/viewer.js', './js/annotate.js',
+  './js/stamps.js', './js/library.js', './js/importer.js', './js/darkroom.js', './js/edit.js', './js/backup.js', './js/settings.js',
+  './js/tools/audio.js', './js/tools/metronome.js', './js/tools/tuner.js', './js/tools/media.js', './js/tools/panel.js',
+  './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs', './vendor/pdflib/pdf-lib.esm.min.js',
+  './icons/icon-192.png', './icons/apple-touch-icon.png',
+];
+// Decoders & fallback fonts for unusual PDFs; cached best-effort so a missing one never blocks install.
+const EXTRA = [
+  './vendor/pdfjs/standard_fonts/FoxitDingbats.pfb',
+  './vendor/pdfjs/standard_fonts/FoxitFixed.pfb',
+  './vendor/pdfjs/standard_fonts/FoxitFixedBold.pfb',
+  './vendor/pdfjs/standard_fonts/FoxitFixedBoldItalic.pfb',
+  './vendor/pdfjs/standard_fonts/FoxitFixedItalic.pfb',
+  './vendor/pdfjs/standard_fonts/FoxitSerif.pfb',
+  './vendor/pdfjs/standard_fonts/FoxitSerifBold.pfb',
+  './vendor/pdfjs/standard_fonts/FoxitSerifBoldItalic.pfb',
+  './vendor/pdfjs/standard_fonts/FoxitSerifItalic.pfb',
+  './vendor/pdfjs/standard_fonts/FoxitSymbol.pfb',
+  './vendor/pdfjs/standard_fonts/LiberationSans-Bold.ttf',
+  './vendor/pdfjs/standard_fonts/LiberationSans-BoldItalic.ttf',
+  './vendor/pdfjs/standard_fonts/LiberationSans-Italic.ttf',
+  './vendor/pdfjs/standard_fonts/LiberationSans-Regular.ttf',
+  './vendor/pdfjs/wasm/jbig2.wasm',
+  './vendor/pdfjs/wasm/jbig2_nowasm_fallback.js',
+  './vendor/pdfjs/wasm/openjpeg.wasm',
+  './vendor/pdfjs/wasm/openjpeg_nowasm_fallback.js',
+  './vendor/pdfjs/wasm/qcms_bg.wasm',
+  './vendor/pdfjs/iccs/CGATS001Compat-v2-micro.icc',
+  './icons/icon-512.png',
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil((async () => {
+    const c = await caches.open(VERSION);
+    await c.addAll(CORE);
+    await Promise.all(EXTRA.map(u => c.add(u).catch(() => {})));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil((async () => {
+    for (const k of await caches.keys()) if (k !== VERSION) await caches.delete(k);
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return; // never touch cross-origin requests
+  if (req.mode === 'navigate') {
+    // Network first for the page so updates arrive; fall back to cache offline.
+    e.respondWith(fetch(req).then(r => { const copy = r.clone(); caches.open(VERSION).then(c => c.put('./index.html', copy)); return r; })
+      .catch(() => caches.match('./index.html')));
+    return;
+  }
+  e.respondWith((async () => {
+    const cached = await caches.match(req, { ignoreSearch: true });
+    if (cached) {
+      // Refresh app code in the background (stale-while-revalidate) so the next launch is current.
+      if (/\/(js|css)\//.test(url.pathname)) e.waitUntil(fetch(req).then(r => r.ok && caches.open(VERSION).then(c => c.put(req, r))).catch(() => {}));
+      return cached;
+    }
+    const res = await fetch(req);
+    if (res.ok && res.type === 'basic') { const copy = res.clone(); e.waitUntil(caches.open(VERSION).then(c => c.put(req, copy))); }
+    return res;
+  })());
+});
