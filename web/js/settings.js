@@ -46,7 +46,7 @@ export function openSettings() {
 
         h('h3', { class: 'section-title' }, 'Apple Pencil'),
         row('Draw with Pencil anytime', toggle(s.pencilAutoAnnotate, (v) => set({ pencilAutoAnnotate: v })), 'Start writing on the page with Pencil to annotate instantly.'),
-        row('Only Pencil draws', toggle(s.pencilOnly, (v) => set({ pencilOnly: v, pencilOnlyChosen: true })), 'Your hand can rest on the screen and fingers won\u2019t draw. Turns on by itself the first time you use Pencil.'),
+        row('Only Pencil draws', toggle(s.pencilOnly, (v) => set({ pencilOnly: v, pencilOnlyChosen: true })), 'Your hand can rest on the screen and fingers won\u2019t draw. Needs Apple Pencil or another stylus the iPad recognises as a pencil (e.g. Logitech Crayon); other styluses count as fingers. Turns on by itself the first time a Pencil is used.'),
         row('Show input diagnostics', toggle(s.inputDebug, (v) => set({ inputDebug: v })), 'Shows what the screen receives while you draw, for troubleshooting.'),
 
         h('h3', { class: 'section-title' }, 'Storage & backup'),
@@ -96,14 +96,15 @@ export function openSettings() {
           ['A', 'Annotate'], ['M', 'Start/stop metronome'], ['T', 'Tools'], ['P', 'Performance mode'], ['⌘Z / ⇧⌘Z', 'Undo / Redo'], ['Esc', 'Close panel'],
         ].map(([k, d]) => h('div', { class: 'shortcut' }, h('kbd', null, k), h('span', null, d)))),
         h('div', { class: 'btn-row center' }, btn('Check for updates', async () => {
-          const { swReg } = await import('./app.js');
-          if (!swReg) { toast('Updates are only available in the installed app'); return; }
+          const { checkForUpdate } = await import('./app.js');
           toast('Checking…');
-          try {
-            await swReg.update();
-            const busy = swReg.installing || swReg.waiting;
-            toast(busy ? 'Downloading update — Stave will reload in a moment' : `You have the latest version (${self.STAVE_VERSION})`, 3500);
-          } catch { toast('Could not reach the server. Try again when online.'); }
+          const r = await checkForUpdate();
+          toast({
+            latest: `You have the latest version (${self.STAVE_VERSION})`,
+            updating: 'Updating — Stave will reload in a moment',
+            busy: 'Finish annotating or performing, then check again',
+            offline: 'Could not reach the server. Try again when online.',
+          }[r], 3500);
         }, { class: 'small' })),
         h('p', { class: 'hint center' }, `Stave ${self.STAVE_VERSION || ''} · an offline sheet music reader`));
     },

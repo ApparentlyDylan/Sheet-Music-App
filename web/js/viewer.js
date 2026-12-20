@@ -502,6 +502,15 @@ function penDetected() {
   toast('Apple Pencil detected: only Pencil draws now, so your hand can rest on the screen. Change this in Settings.', 4500);
 }
 
+// "Only Pencil draws" ignores finger touches. If no Pencil has been used yet,
+// say so rather than failing silently: the device may not see a Pencil at all.
+let lastFingerHint = 0;
+function fingerIgnored() {
+  if (penSeen || Date.now() - lastFingerHint < 8000) return;
+  lastFingerHint = Date.now();
+  toast('\u201cOnly Pencil draws\u201d is on, so touches the iPad reports as fingers don\u2019t draw. Some styluses count as fingers. Turn it off in Settings to draw with them.', 6000);
+}
+
 function setupGestures(stage) {
   let g = null;
   let longT = null;
@@ -532,6 +541,7 @@ function setupGestures(stage) {
         return;
       }
       log('finger ignored (pencil-only)');
+      fingerIgnored();
     } else log(!V.score ? 'no score' : !t ? 'outside page' : 'not annotating');
     g = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), tile: t, mouse: isMouseOrPen };
     if (V.performance) {
