@@ -70,13 +70,13 @@ symbol .hl { stroke: var(--accent); }
 .tile { position: absolute; overflow: hidden; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2), 0 6px 24px rgba(0,0,0,.25); contain: strict; }
 .tile.half-top { box-shadow: 0 1px 2px rgba(0,0,0,.2); z-index: 2; }
 .half-edge { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: linear-gradient(var(--accent), transparent); opacity: .8; }
-.wrap { position: absolute; left: 0; }
+.tile > .page-wrap { position: absolute; left: 0; }
 .page-canvas, .ink { position: absolute; left: 0; top: 0; display: block; }
 .ink { mix-blend-mode: multiply; pointer-events: none; }
 .ink.live { mix-blend-mode: normal; opacity: .95; }
-.tone-sepia .wrap { filter: sepia(.28) brightness(.97) contrast(1.02); }
+.tone-sepia .page-wrap { filter: sepia(.28) brightness(.97) contrast(1.02); }
 .tone-night .tile { background: #000; }
-.tone-night .wrap { filter: invert(1) hue-rotate(180deg) brightness(.92); }
+.tone-night .page-wrap { filter: invert(1) hue-rotate(180deg) brightness(.92); }
 .tone-night .ink { mix-blend-mode: normal; }
 .page-error { position: absolute; inset: 0; display: grid; place-items: center; color: #888; background: #f6f6f6; }
 #stage.bump-end .tiles { animation: bumpL .28s var(--ease); }
@@ -229,9 +229,6 @@ body.annotating #stage { cursor: crosshair; }
 .panel-actions, .row-actions { display: flex; align-items: center; gap: 4px; }
 .panel-body {
   flex: 1; overflow-y: auto; padding: 12px 14px calc(var(--safe-b) + 24px); overscroll-behavior: contain;
-  /* Make the scroller its own stacking context and layer so anything inside
-     that gets composited scrolls with it in WebKit instead of staying put. */
-  position: relative; z-index: 0; isolation: isolate;
 }
 
 /* Lists */
@@ -279,7 +276,7 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 28px; 
 .section-title { margin: 14px 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-2); }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
-.btn-row.wrap .btn { flex: 1 1 45%; }
+.btn-row.two-col .btn { flex: 1 1 45%; }
 .mini { font-size: 12.5px; color: var(--text-2); }
 .mini-label { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
 .card { background: var(--surface-2); border-radius: 14px; padding: 4px 14px 10px; margin-top: 14px; }

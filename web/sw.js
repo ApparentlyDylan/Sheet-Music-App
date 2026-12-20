@@ -3,7 +3,7 @@
 // The version is written here (not only imported) because Safari decides whether
 // there is an update by comparing this file's bytes alone. It must equal
 // js/version.js; the deploy workflow refuses to publish if they differ.
-const STAVE_VERSION = '1.3.4';
+const STAVE_VERSION = '1.3.5';
 const VERSION = 'stave-' + STAVE_VERSION;
 const CORE = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
