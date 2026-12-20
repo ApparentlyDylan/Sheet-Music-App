@@ -1,6 +1,6 @@
 // Offline support: app shell is precached; everything else same-origin is cached on first use.
 // User data never passes through here — it lives in IndexedDB on the device.
-const VERSION = 'stave-v1';
+const VERSION = 'stave-v2';
 const CORE = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/store.js', './js/db.js', './js/ui.js', './js/pdf.js', './js/viewer.js', './js/annotate.js',
