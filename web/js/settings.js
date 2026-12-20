@@ -53,7 +53,7 @@ export function openSettings() {
 
         h('h3', { class: 'section-title' }, 'Storage & backup'),
         row('Library size', usage),
-        h('div', { class: 'btn-row wrap' },
+        h('div', { class: 'btn-row two-col' },
           btn('Back up library', async (e) => {
             const b = e.currentTarget; b.disabled = true;
             try {

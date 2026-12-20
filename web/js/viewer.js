@@ -259,7 +259,7 @@ export async function layout(fromNav = false, anim = 'none') {
   tiles.forEach((t, i) => {
     const tile = h('div', { class: 'tile' + (t.half ? ' half-' + t.half : '') });
     Object.assign(tile.style, { left: t.x + 'px', top: (t.y + t.c0) + 'px', width: t.geom.w + 'px', height: (t.c1 - t.c0) + 'px' });
-    const wrap = h('div', { class: 'wrap' });
+    const wrap = h('div', { class: 'page-wrap' });
     Object.assign(wrap.style, { top: -t.c0 + 'px', width: t.geom.w + 'px', height: t.geom.h + 'px' });
     const canvas = canvases[i] && !canvases[i].isConnected ? canvases[i] : (canvases[i] ? cloneCanvas(canvases[i]) : h('div', { class: 'page-error' }, 'Page could not be rendered'));
     canvas.style.width = t.geom.w + 'px'; canvas.style.height = t.geom.h + 'px';
