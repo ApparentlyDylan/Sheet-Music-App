@@ -1,7 +1,10 @@
 // Offline support: app shell is precached; everything else same-origin is cached on first use.
 // User data never passes through here — it lives in IndexedDB on the device.
-importScripts('./js/version.js');
-const VERSION = 'stave-' + self.STAVE_VERSION;
+// The version is written here (not only imported) because Safari decides whether
+// there is an update by comparing this file's bytes alone. It must equal
+// js/version.js; the deploy workflow refuses to publish if they differ.
+const STAVE_VERSION = '1.3.3';
+const VERSION = 'stave-' + STAVE_VERSION;
 const CORE = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/version.js', './js/app.js', './js/store.js', './js/db.js', './js/ui.js', './js/pdf.js', './js/viewer.js', './js/annotate.js',
@@ -58,6 +61,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // never touch cross-origin requests
+  if (url.searchParams.has('fresh')) return; // version checks go straight to the server
   if (req.mode === 'navigate') {
     // Cache first: Stave opens instantly, even with no or bad Wi-Fi. New versions arrive through
     // the service worker update check (js/version.js) and the page reloads into them.

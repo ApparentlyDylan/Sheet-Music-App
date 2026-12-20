@@ -283,30 +283,67 @@ function wireStatic() {
 }
 
 export let swReg = null;
+const busyPerforming = () => V.viewer.performance || A.anno.active || A.isDrawing();
+async function saveAndReload() {
+  await A.flushAll();
+  if (V.viewer.score) await saveScore(V.viewer.score);
+  location.reload();
+}
+
+// Ask the server which version is current, bypassing every cache.
+async function serverVersion() {
+  try {
+    const r = await fetch('./js/version.js?fresh=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return null;
+    return /STAVE_VERSION\s*=\s*'([^']+)'/.exec(await r.text())?.[1] || null;
+  } catch { return null; }
+}
+
+// Compare the running version with the server's and update if they differ.
+// Returns 'latest', 'updating', 'busy' (would interrupt a performance) or 'offline'.
+let lastCheck = 0;
+export async function checkForUpdate({ auto = false } = {}) {
+  if (auto && Date.now() - lastCheck < 60000) return 'latest';
+  lastCheck = Date.now();
+  const latest = await serverVersion();
+  if (!latest) return 'offline';
+  if (latest === self.STAVE_VERSION) return 'latest';
+  try { await swReg?.update(); } catch { /* fall through to the clean refresh */ }
+  if (swReg?.installing || swReg?.waiting) return 'updating'; // controllerchange reloads into it
+  // The browser didn't take the new version: drop the offline copy of the app and
+  // load it fresh. Scores, annotations and settings live in IndexedDB and are untouched.
+  if (busyPerforming()) return 'busy';
+  const tried = sessionStorage.getItem('stave-forced');
+  if (tried === latest) return 'latest'; // already tried this session; avoid a reload loop
+  sessionStorage.setItem('stave-forced', latest);
+  for (const k of await caches.keys()) if (k.startsWith('stave-')) await caches.delete(k);
+  await swReg?.unregister().catch(() => {});
+  await saveAndReload();
+  return 'updating';
+}
+
 function registerSW() {
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
   const hadController = !!navigator.serviceWorker.controller;
   // updateViaCache 'none': always ask the server for a newer version, ignoring the HTTP cache.
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
     swReg = reg;
-    reg.update().catch(() => {});
+    checkForUpdate({ auto: true });
   }).catch(() => {});
   // iPadOS keeps Home Screen apps alive in the background, so also check whenever Stave comes back.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') swReg?.update().catch(() => {});
+    if (document.visibilityState === 'visible') checkForUpdate({ auto: true });
   });
   // A new version took over: reload into it, unless that would interrupt a performance.
   let reloading = false;
   navigator.serviceWorker.addEventListener('controllerchange', async () => {
     if (!hadController || reloading) return;
-    if (V.viewer.performance || A.anno.active || A.isDrawing()) {
+    if (busyPerforming()) {
       toast('Stave was updated — it will apply when you next open the app', 4000);
       return;
     }
     reloading = true;
-    await A.flushAll();
-    if (V.viewer.score) await saveScore(V.viewer.score);
-    location.reload();
+    await saveAndReload();
   });
 }
 

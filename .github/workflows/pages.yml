@@ -23,6 +23,14 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      - name: Check version numbers match
+        # Safari only notices an update when sw.js itself changes, so the
+        # version written in sw.js must be bumped together with js/version.js.
+        run: |
+          page=$(grep -oP "STAVE_VERSION = '\K[^']+" web/js/version.js)
+          sw=$(grep -oP "STAVE_VERSION = '\K[^']+" web/sw.js)
+          echo "version.js: $page  sw.js: $sw"
+          test -n "$page" && test "$page" = "$sw"
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
