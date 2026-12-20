@@ -1,10 +1,10 @@
 // Offline support: app shell is precached; everything else same-origin is cached on first use.
 // User data never passes through here — it lives in IndexedDB on the device.
-const VERSION = 'stave-v2';
+const VERSION = 'stave-v3';
 const CORE = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/store.js', './js/db.js', './js/ui.js', './js/pdf.js', './js/viewer.js', './js/annotate.js',
-  './js/stamps.js', './js/library.js', './js/importer.js', './js/darkroom.js', './js/edit.js', './js/backup.js', './js/settings.js',
+  './js/stamps.js', './js/composers.js', './js/library.js', './js/importer.js', './js/darkroom.js', './js/edit.js', './js/backup.js', './js/settings.js',
   './js/tools/audio.js', './js/tools/metronome.js', './js/tools/tuner.js', './js/tools/media.js', './js/tools/panel.js',
   './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs', './vendor/pdflib/pdf-lib.esm.min.js',
   './icons/icon-192.png', './icons/apple-touch-icon.png',

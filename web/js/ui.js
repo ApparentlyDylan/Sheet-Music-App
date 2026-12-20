@@ -239,7 +239,10 @@ export function choiceDialog(message, choices) {
 
 // ---------- Form helpers ----------
 export function row(label, control, hint) {
-  return h('label', { class: 'form-row' },
+  // Only wrap simple controls in <label>: a label around a composite widget would
+  // forward taps on its text to the first button inside it (e.g. a token's ×).
+  const simple = control instanceof HTMLElement && /^(INPUT|SELECT|TEXTAREA)$/.test(control.tagName);
+  return h(simple ? 'label' : 'div', { class: 'form-row' },
     h('span', { class: 'form-label' }, label),
     control,
     hint ? h('span', { class: 'form-hint' }, hint) : null);
@@ -307,15 +310,22 @@ export function ratingInput(value, max, onChange, sym = '★', off = '☆') {
 }
 
 // Token field for multi-valued metadata (composers, genres, tags, labels) with suggestions.
-export function tokenField(values, suggestions, onChange, placeholder = 'Add…') {
+// With opts.catalog ([[value, hint], …]) it also gets a drop-down list: library values first, then the catalog.
+const fold = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+export function tokenField(values, suggestions, onChange, placeholder = 'Add…', opts = {}) {
   const vals = [...values];
-  const wrap = h('div', { class: 'token-field' });
-  const input = h('input', { class: 'token-input', placeholder, autocapitalize: 'words', autocomplete: 'off' });
+  const catalog = opts.catalog || null;
+  const wrap = h('div', { class: 'token-field' + (catalog ? ' has-dropdown' : '') });
+  const input = h('input', { class: 'token-input', placeholder, autocapitalize: 'words', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false' });
   const sugg = h('div', { class: 'token-sugg' });
+  const list = h('div', { class: 'token-dropdown', role: 'listbox', hidden: true });
+  let open = false;
+  const has = (v) => vals.some(x => x.toLowerCase() === String(v).toLowerCase());
   const commit = (text) => {
     for (const part of String(text).split(',')) {
       const t = part.trim();
-      if (t && !vals.some(v => v.toLowerCase() === t.toLowerCase())) vals.push(t);
+      if (t && !has(t)) vals.push(t);
     }
     input.value = '';
     paint(); onChange([...vals]);
@@ -324,26 +334,74 @@ export function tokenField(values, suggestions, onChange, placeholder = 'Add…'
     for (const el of [...wrap.querySelectorAll('.token')]) el.remove();
     vals.forEach((v, i) => {
       wrap.insertBefore(h('span', { class: 'token' }, v,
-        h('button', { type: 'button', class: 'token-x', 'aria-label': 'Remove ' + v, onClick: () => { vals.splice(i, 1); paint(); onChange([...vals]); } }, '×')), input);
+        h('button', { type: 'button', class: 'token-x', 'aria-label': 'Remove ' + v, onClick: (e) => { e.preventDefault(); vals.splice(i, 1); paint(); onChange([...vals]); } }, '×')), input);
     });
     paintSugg();
   };
+  const option = (value, hint) => h('button', {
+    type: 'button', class: 'dd-item', role: 'option',
+    onPointerdown: (e) => e.preventDefault(), // keep the keyboard/focus while choosing
+    onClick: (e) => { e.preventDefault(); commit(value); setOpen(false); input.blur(); },
+  }, h('span', { class: 'dd-name' }, value), hint ? h('span', { class: 'dd-hint' }, hint) : null);
+  const paintList = () => {
+    clear(list);
+    const q = fold(input.value.trim());
+    const match = (v) => !q || fold(v).includes(q);
+    const mine = suggestions.filter(v => !has(v) && match(v));
+    const lib = new Set(suggestions.map(fold));
+    const cat = catalog.filter(([v]) => !has(v) && !lib.has(fold(v)) && match(v));
+    if (mine.length) { list.append(h('div', { class: 'dd-group' }, 'In your library')); for (const v of mine) list.append(option(v)); }
+    if (cat.length) { list.append(h('div', { class: 'dd-group' }, opts.catalogLabel || 'Suggestions')); for (const [v, hint] of cat) list.append(option(v, hint)); }
+    const typed = input.value.trim();
+    if (typed && !has(typed) && ![...mine, ...cat.map(c => c[0])].some(v => fold(v) === fold(typed))) list.append(option(typed, 'Add new'));
+  };
+  const setOpen = (v) => {
+    open = v && !!catalog;
+    list.hidden = !open;
+    chevron?.setAttribute('aria-expanded', String(open));
+    if (open) paintList();
+  };
   const paintSugg = () => {
     clear(sugg);
-    const q = input.value.trim().toLowerCase();
+    if (catalog) { if (open) paintList(); return; }
+    const q = fold(input.value.trim());
     if (!q) return;
-    const matches = suggestions.filter(s => s.toLowerCase().includes(q) && !vals.includes(s)).slice(0, 6);
+    const matches = suggestions.filter(s => fold(s).includes(q) && !has(s)).slice(0, 6);
     for (const m of matches) sugg.append(h('button', { type: 'button', class: 'chip', onPointerdown: (e) => { e.preventDefault(); commit(m); } }, m));
   };
-  input.addEventListener('input', () => { if (input.value.includes(',')) commit(input.value); else paintSugg(); });
+  const chevron = catalog ? h('button', {
+    type: 'button', class: 'dd-toggle', 'aria-label': 'Show list', 'aria-expanded': 'false',
+    onPointerdown: (e) => e.preventDefault(),
+    onClick: (e) => { e.preventDefault(); setOpen(!open); },
+  }, icon('down')) : null;
+  input.addEventListener('input', () => {
+    if (input.value.includes(',')) commit(input.value);
+    else if (catalog) setOpen(true);
+    else paintSugg();
+  });
+  input.addEventListener('focus', () => { if (catalog) setOpen(true); });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); if (input.value.trim()) commit(input.value); }
+    if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); }
     if (e.key === 'Backspace' && !input.value && vals.length) { vals.pop(); paint(); onChange([...vals]); }
   });
-  input.addEventListener('blur', () => { if (input.value.trim()) commit(input.value); });
+  input.addEventListener('blur', () => {
+    if (input.value.trim()) commit(input.value);
+    setTimeout(() => { if (document.activeElement !== input) setOpen(false); }, 120);
+  });
+  // Close when tapping elsewhere (the list can be opened with the chevron without focusing the input).
+  const outer = h('div', { class: 'token-wrap' }, wrap, sugg, list);
+  if (catalog) {
+    const onDoc = (e) => {
+      if (!outer.isConnected) { document.removeEventListener('pointerdown', onDoc, true); return; }
+      if (open && !outer.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', onDoc, true);
+  }
   wrap.append(input);
+  if (chevron) wrap.append(chevron);
   paint();
-  return h('div', null, wrap, sugg);
+  return outer;
 }
 
 export function downloadBlob(blob, filename) {
