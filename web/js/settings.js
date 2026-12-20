@@ -3,7 +3,7 @@ import { h, openPanel, row, toggle, select, segmented, btn, toast, confirmDialog
 import { state, saveSettings } from './store.js';
 import { storageEstimate, requestPersistence, db } from './db.js';
 import { createBackup, restoreBackup } from './backup.js';
-import { layout, redrawAllInk } from './viewer.js';
+import { layout, redrawAllInk, refreshInputHud } from './viewer.js';
 import { purgeAllCanvases } from './pdf.js';
 
 export function applyTheme() {
@@ -21,6 +21,7 @@ export function openSettings() {
       const set = async (patch, relayout) => {
         await saveSettings(patch);
         if ('theme' in patch) applyTheme();
+        if ('inputDebug' in patch) refreshInputHud();
         if (relayout) { purgeAllCanvases(); await layout(); }
       };
       const usage = h('span', { class: 'mini' }, 'Calculating…');
@@ -45,7 +46,8 @@ export function openSettings() {
 
         h('h3', { class: 'section-title' }, 'Apple Pencil'),
         row('Draw with Pencil anytime', toggle(s.pencilAutoAnnotate, (v) => set({ pencilAutoAnnotate: v })), 'Start writing on the page with Pencil to annotate instantly.'),
-        row('Only Pencil draws', toggle(s.pencilOnly, (v) => set({ pencilOnly: v })), 'Palm & finger rejection while annotating.'),
+        row('Only Pencil draws', toggle(s.pencilOnly, (v) => set({ pencilOnly: v, pencilOnlyChosen: true })), 'Your hand can rest on the screen and fingers won\u2019t draw. Turns on by itself the first time you use Pencil.'),
+        row('Show input diagnostics', toggle(s.inputDebug, (v) => set({ inputDebug: v })), 'Shows what the screen receives while you draw, for troubleshooting.'),
 
         h('h3', { class: 'section-title' }, 'Storage & backup'),
         row('Library size', usage),

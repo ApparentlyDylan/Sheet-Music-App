@@ -123,9 +123,13 @@ body:not(.has-score) .bar.bottom { display: none; }
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 40px; padding: 0 16px; border-radius: 11px; border: 0;
   background: var(--surface-2); color: var(--text); font-weight: 560; cursor: pointer;
-  touch-action: manipulation; transition: background .15s, opacity .1s;
+  touch-action: manipulation; transition: background-color .15s;
 }
-.btn:active { opacity: .7; }
+/* Press feedback by colour only: animating opacity or transform gives the
+   button its own compositing layer, which iPad Safari can leave painted at a
+   stale spot while the panel scrolls (buttons "stuck" over other rows). */
+.btn:active { background-color: var(--line); }
+.btn.primary:active { background-color: color-mix(in srgb, var(--accent) 80%, #000); }
 .btn:disabled { opacity: .4; pointer-events: none; }
 .btn.primary { background: var(--accent); color: var(--accent-ink); }
 .btn.danger { color: var(--danger); }
@@ -135,7 +139,8 @@ body:not(.has-score) .bar.bottom { display: none; }
 .btn.big-btn { min-height: 52px; font-size: 17px; flex: 1; }
 .btn.recording { background: var(--danger); color: #fff; }
 .icon-btn { width: 44px; height: 44px; min-height: 44px; padding: 0; background: transparent; border-radius: 12px; color: var(--text); }
-.icon-btn:hover { background: var(--line); }
+@media (hover: hover) { .icon-btn:hover { background: var(--line); } }
+.icon-btn:active { background: var(--line); }
 .icon-btn.on, .icon-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .icon-btn.small { width: 34px; height: 34px; min-height: 34px; }
 .icon-btn.round { border-radius: 50%; background: var(--surface-2); }
@@ -222,7 +227,12 @@ body.annotating #stage { cursor: crosshair; }
 .panel-center .panel-head { padding-top: 8px; }
 .panel-title { flex: 1; margin: 0; font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .panel-actions, .row-actions { display: flex; align-items: center; gap: 4px; }
-.panel-body { flex: 1; overflow-y: auto; padding: 12px 14px calc(var(--safe-b) + 24px); overscroll-behavior: contain; }
+.panel-body {
+  flex: 1; overflow-y: auto; padding: 12px 14px calc(var(--safe-b) + 24px); overscroll-behavior: contain;
+  /* Make the scroller its own stacking context and layer so anything inside
+     that gets composited scrolls with it in WebKit instead of staying put. */
+  position: relative; z-index: 0; isolation: isolate; -webkit-transform: translateZ(0); transform: translateZ(0);
+}
 
 /* Lists */
 .list { display: flex; flex-direction: column; }
@@ -274,9 +284,9 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 28px; 
 .mini-label { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
 .card { background: var(--surface-2); border-radius: 14px; padding: 4px 14px 10px; margin-top: 14px; }
 .switch { appearance: none; -webkit-appearance: none; width: 50px; height: 30px; border-radius: 15px; background: var(--line); position: relative; cursor: pointer; transition: background .2s; flex: none; }
-.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .2s var(--ease); }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: left .2s var(--ease); }
 .switch:checked { background: var(--accent); }
-.switch:checked::after { transform: translateX(20px); }
+.switch:checked::after { left: 23px; }
 .form-row:has(.switch) { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; }
 .form-row:has(.switch) .form-hint { flex-basis: 100%; }
 .range { -webkit-appearance: none; appearance: none; height: 30px; background: transparent; width: 130px; }
@@ -302,7 +312,7 @@ kbd { font: 12px ui-monospace, Menlo, monospace; padding: 2px 6px; border-radius
 .menu-pop { position: fixed; min-width: 230px; max-width: 320px; max-height: calc(100vh - 24px); overflow-y: auto; padding: 6px; border-radius: 14px; background: var(--surface-solid); box-shadow: var(--shadow); border: 1px solid var(--line); animation: pop .14s var(--ease); }
 @keyframes pop { from { opacity: 0; transform: scale(.96); } }
 .menu-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; background: none; border-radius: 9px; text-align: left; cursor: pointer; font-size: 15px; }
-.menu-item:hover, .menu-item:focus-visible { background: var(--surface-2); outline: none; }
+.menu-item:focus-visible, .menu-item:active { background: var(--surface-2); outline: none; }
 .menu-item span { flex: 1; }
 .menu-item.danger { color: var(--danger); }
 .menu-item:disabled { opacity: .35; }
@@ -436,9 +446,18 @@ body.performance .bar, body.performance .annobar { display: none; }
 .token-dropdown { margin-top: 6px; max-height: 300px; overflow-y: auto; overscroll-behavior: contain; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); padding: 4px; }
 .dd-group { padding: 8px 10px 4px; font-size: 11.5px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--text-2); }
 .dd-item { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; width: 100%; min-height: 42px; padding: 8px 10px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; font-size: 15px; }
-.dd-item:hover, .dd-item:active { background: var(--surface-solid); }
+.dd-item:active { background: var(--surface-solid); }
 .dd-hint { font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dd-empty { padding: 12px; color: var(--text-2); text-align: center; }
 
 /* Until the library has loaded, show nothing rather than flashing the welcome screen. */
 body.booting .empty-state, body.booting .bar { visibility: hidden; }
+
+/* Hover highlights only where there is a real hover (mouse, trackpad); on
+   touch they would stick after a tap. */
+@media (hover: hover) {
+  .menu-item:hover { background: var(--surface-2); }
+  .dd-item:hover { background: var(--surface-solid); }
+}
+
+.input-hud { position: fixed; z-index: 95; left: calc(var(--safe-l) + 8px); bottom: calc(var(--safe-b) + 64px); margin: 0; max-width: min(520px, 70vw); padding: 8px 12px; border-radius: 10px; background: rgba(0, 0, 0, .78); color: #fff; font: 11.5px/1.35 ui-monospace, Menlo, monospace; white-space: pre-wrap; pointer-events: none; }

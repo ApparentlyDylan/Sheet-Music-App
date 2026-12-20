@@ -1,6 +1,6 @@
 // The reader: page layout (single / two-up / half-page turns), crop, fast
 // cached rendering, tap & swipe page turns, links/buttons, annotation routing.
-import { state, saveScore, pageOrder, emit } from './store.js';
+import { state, saveScore, saveSettings, pageOrder, emit } from './store.js';
 import { renderPage, pageSize, thumbnail, purgeAllCanvases } from './pdf.js';
 import * as A from './annotate.js';
 import { h, clear, toast, iconBtn, btn, confirmDialog } from './ui.js';
@@ -478,6 +478,30 @@ function tileAt(cx, cy) {
   return null;
 }
 
+// On-screen input readout (Settings > Show input diagnostics).
+let hud = null;
+const hudLines = [];
+function dbg(msg) {
+  if (!settings().inputDebug) { hud?.remove(); hud = null; return; }
+  if (!hud) { hud = h('pre', { class: 'input-hud' }); document.body.append(hud); }
+  if (msg) { hudLines.push(msg); if (hudLines.length > 10) hudLines.shift(); }
+  const s = settings();
+  hud.textContent = `Stave ${self.STAVE_VERSION || '?'} · annotate ${A.anno.active ? 'on' : 'off'} · tool ${A.anno.tool} · pencil-only ${s.pencilOnly ? 'on' : 'off'}\n` + hudLines.join('\n');
+}
+export function refreshInputHud() { dbg(); }
+
+// The first time Apple Pencil touches the page, stop fingers from drawing so a
+// resting hand can't leave marks or interrupt strokes (unless the user chose).
+let penSeen = false;
+function penDetected() {
+  if (penSeen) return;
+  penSeen = true;
+  const s = settings();
+  if (s.pencilOnly || s.pencilOnlyChosen) return;
+  saveSettings({ pencilOnly: true });
+  toast('Apple Pencil detected: only Pencil draws now, so your hand can rest on the screen. Change this in Settings.', 4500);
+}
+
 function setupGestures(stage) {
   let g = null;
   let longT = null;
@@ -486,19 +510,29 @@ function setupGestures(stage) {
     const t = tileAt(e.clientX, e.clientY);
     const isPen = e.pointerType === 'pen';
     const isMouseOrPen = e.pointerType !== 'touch';
+    const log = (what) => dbg(`down ${e.pointerType}#${e.pointerId} tile:${t ? 'yes' : 'no'} → ${what}`);
+    // Another pointer while a stroke is in progress: Pencil takes over from a
+    // resting palm or finger; anything else is ignored (it must not end the stroke).
+    if (g?.annot && g.id !== e.pointerId) {
+      if (isPen && g.type !== 'pen') { A.cancelDrawing(); disarmLive(g.tile); g = null; }
+      else { log('ignored (stroke in progress)'); return; }
+    }
+    if (isPen) penDetected();
     // Annotation
     if (V.score && t && (A.anno.active || (isPen && settings().pencilAutoAnnotate && !V.performance && V.mode === 'read'))) {
       if (!A.anno.active) annotateRequest(true);
       if (!(settings().pencilOnly && e.pointerType === 'touch')) {
-        if (!armLive(t)) { toast('Out of drawing memory. Close and reopen the score.'); e.preventDefault(); return; }
+        if (!armLive(t)) { log('NO CANVAS MEMORY'); toast('Out of drawing memory. Close and reopen the score.'); e.preventDefault(); return; }
         if (A.pointerDown(t, e)) {
           try { stage.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
-          g = { annot: true, id: e.pointerId, tile: t };
-        } else disarmLive(t);
+          g = { annot: true, id: e.pointerId, tile: t, type: e.pointerType, moves: 0 };
+          log('stroke (' + A.anno.tool + ')');
+        } else { disarmLive(t); log('placed ' + A.anno.tool); }
         e.preventDefault();
         return;
       }
-    }
+      log('finger ignored (pencil-only)');
+    } else log(!V.score ? 'no score' : !t ? 'outside page' : 'not annotating');
     g = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), tile: t, mouse: isMouseOrPen };
     if (V.performance) {
       longT = setTimeout(() => { g = null; performanceExitPrompt(); }, 900);
@@ -506,14 +540,17 @@ function setupGestures(stage) {
   });
   stage.addEventListener('pointermove', (e) => {
     if (!g || g.id !== e.pointerId) return;
-    if (g.annot) { A.pointerMove(e); e.preventDefault(); return; }
+    if (g.annot) { g.moves++; A.pointerMove(e); e.preventDefault(); return; }
     if (Math.hypot(e.clientX - g.x, e.clientY - g.y) > 12) clearTimeout(longT);
   });
   const end = async (e) => {
     clearTimeout(longT);
     if (!g || g.id !== e.pointerId) return;
     const st = g; g = null;
-    if (st.annot) { A.pointerUp(e); disarmLive(st.tile); return; }
+    if (st.annot) {
+      if (settings().inputDebug) dbg(`${e.type === 'pointercancel' ? 'CANCEL' : 'up'} ${e.pointerType}#${e.pointerId} after ${st.moves} moves${A.isDrawing() ? '' : ' (stroke already ended)'}`);
+      A.pointerUp(e); disarmLive(st.tile); return;
+    }
     if (e.type === 'pointercancel') return;
     const dx = e.clientX - st.x, dy = e.clientY - st.y;
     const dt = performance.now() - st.t;
@@ -540,13 +577,18 @@ function setupGestures(stage) {
     else chromeToggler();
   };
   stage.addEventListener('pointerup', end);
-  stage.addEventListener('pointercancel', (e) => { if (g?.annot) A.cancelDrawing(); end(e); });
+  // Only the stroke's own pointer can cancel it (iPadOS cancels palm touches).
+  stage.addEventListener('pointercancel', (e) => {
+    if (g?.annot && g.id === e.pointerId) A.cancelDrawing();
+    else if (settings().inputDebug) dbg(`cancel ${e.pointerType}#${e.pointerId} (other pointer, ignored)`);
+    end(e);
+  });
   // iPadOS runs its own gesture recognisers (scroll, magnifier loupe, text
   // selection, Scribble) on touches; if one claims an Apple Pencil stroke the
   // page gets pointercancel and the stroke vanishes. Claim those touches first.
   const claim = (e) => {
     if (e.target.closest?.('.mark, button, a, input')) return;
-    const stylus = [...e.touches].some(tc => tc.touchType === 'stylus');
+    const stylus = Array.from(e.touches).some(tc => tc.touchType === 'stylus');
     if (g?.annot || A.anno.active || stylus) e.preventDefault();
   };
   stage.addEventListener('touchstart', claim, { passive: false });

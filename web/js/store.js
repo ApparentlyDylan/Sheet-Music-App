@@ -31,6 +31,8 @@ export const DEFAULT_SETTINGS = {
   swipeTurns: true,
   turnAnimation: 'fade',    // none | fade | slide
   pencilOnly: false,        // finger never draws in annotation mode
+  pencilOnlyChosen: false,  // user set pencilOnly themselves (no auto-switch)
+  inputDebug: false,        // on-screen readout of pointer/touch input
   pencilAutoAnnotate: true, // drawing with Pencil enters annotation mode
   renderQuality: 'high',    // standard | high
   a4: 440,
