@@ -7,6 +7,7 @@ import { uid } from './db.js';
 import { openScore, viewer, showPlaceholder } from './viewer.js';
 import { importFiles } from './importer.js';
 import { openDarkroom } from './darkroom.js';
+import { COMPOSERS } from './composers.js';
 import { openRearrange, exportScore, exportOriginal } from './edit.js';
 
 const FACETS = [
@@ -176,7 +177,7 @@ export function infoView(s) {
       const notes = h('textarea', { class: 'field', rows: '3', placeholder: 'Practice notes', onChange: (e) => { s.notes = e.target.value; save(); } }, s.notes || '');
       return h('div', { class: 'form' },
         row('Title', title),
-        row('Composers', tokenField(s.composers, allValues('composers'), (v) => { s.composers = v; save(); }, 'Add composer')),
+        row('Composers', tokenField(s.composers, allValues('composers'), (v) => { s.composers = v; save(); }, 'Add composer', { catalog: COMPOSERS, catalogLabel: 'Composers' })),
         row('Genres', tokenField(s.genres, allValues('genres'), (v) => { s.genres = v; save(); }, 'Add genre')),
         row('Tags', tokenField(s.tags, allValues('tags'), (v) => { s.tags = v; save(); }, 'Add tag')),
         row('Labels', tokenField(s.labels, allValues('labels'), (v) => { s.labels = v; save(); }, 'Add label')),
