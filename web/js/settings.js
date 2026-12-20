@@ -25,10 +25,12 @@ export function openSettings() {
         if (relayout) { purgeAllCanvases(); await layout(); }
       };
       const usage = h('span', { class: 'mini' }, 'Calculating…');
-      storageEstimate().then(async (e) => {
+      // Update just this line (re-rendering the whole panel disturbs scrolling on iPad).
+      const showUsage = () => storageEstimate().then(async (e) => {
         const persisted = await navigator.storage?.persisted?.().catch(() => false);
         usage.textContent = e ? `${(e.usage / 1048576).toFixed(1)} MB used${persisted ? ' · protected from automatic cleanup' : ''}` : 'Unavailable';
       });
+      showUsage();
       return h('div', { class: 'form' },
         h('h3', { class: 'section-title' }, 'Appearance'),
         row('Theme', segmented([['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], s.theme, (v) => set({ theme: v }))),
@@ -80,9 +82,9 @@ export function openSettings() {
           btn('Protect storage', async () => {
             const ok = await requestPersistence();
             toast(ok ? 'Storage protected from automatic cleanup' : 'The browser declined — add Stave to your Home Screen for durable storage', 4000);
-            nav.refresh();
+            showUsage();
           }),
-          btn('Clear thumbnail cache', async () => { await db.clear('thumbs'); toast('Cache cleared'); nav.refresh(); })),
+          btn('Clear thumbnail cache', async () => { await db.clear('thumbs'); toast('Cache cleared'); showUsage(); })),
         h('p', { class: 'hint' }, 'Everything stays on this iPad: no accounts, no servers, no tracking. Back up regularly (to Files or iCloud Drive) — a backup is your only copy if the app’s data is ever removed.'),
         h('div', { class: 'btn-row' }, btn('Erase everything…', async () => {
           if (!await confirmDialog('Erase all scores, annotations, setlists and settings?', { ok: 'Erase', danger: true, detail: 'This cannot be undone. Make a backup first.' })) return;

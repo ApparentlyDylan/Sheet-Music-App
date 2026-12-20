@@ -231,7 +231,7 @@ body.annotating #stage { cursor: crosshair; }
   flex: 1; overflow-y: auto; padding: 12px 14px calc(var(--safe-b) + 24px); overscroll-behavior: contain;
   /* Make the scroller its own stacking context and layer so anything inside
      that gets composited scrolls with it in WebKit instead of staying put. */
-  position: relative; z-index: 0; isolation: isolate; -webkit-transform: translateZ(0); transform: translateZ(0);
+  position: relative; z-index: 0; isolation: isolate;
 }
 
 /* Lists */
