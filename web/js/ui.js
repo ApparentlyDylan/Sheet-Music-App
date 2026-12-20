@@ -132,20 +132,23 @@ export function openPanel(view, opts = {}) {
     close: closePanel,
     get depth() { return stack.length; },
   };
+  // Build the new view first, then swap it in with one DOM operation. Emptying
+  // the scroller first would collapse it and snap its scroll position to the top
+  // and back, which iPad Safari can render with stale, misplaced content.
   function paint(keepScroll) {
     const v = stack[stack.length - 1];
-    const scroll = keepScroll ? body.scrollTop : 0;
-    clear(header); clear(body);
-    if (stack.length > 1) header.append(iconBtn('back', 'Back', () => nav.pop(), 'back'));
-    else if (opts.leading) header.append(opts.leading(nav));
-    header.append(h('h2', { class: 'panel-title' }, v.title || ''));
+    const head = [];
+    if (stack.length > 1) head.push(iconBtn('back', 'Back', () => nav.pop(), 'back'));
+    else if (opts.leading) head.push(opts.leading(nav));
+    head.push(h('h2', { class: 'panel-title' }, v.title || ''));
     const acts = h('div', { class: 'panel-actions' });
     if (v.actions) append(acts, [v.actions(nav)]);
     acts.append(iconBtn('close', 'Close', closePanel, 'close'));
-    header.append(acts);
+    head.push(acts);
     const content = v.render(nav);
-    if (content) body.append(content);
-    body.scrollTop = scroll;
+    header.replaceChildren(...head.filter(Boolean));
+    if (content) body.replaceChildren(content); else body.replaceChildren();
+    if (!keepScroll && body.scrollTop !== 0) body.scrollTop = 0;
     v.onShow?.(nav);
   }
   current = { id: opts.id, root, backdrop, onClose: opts.onClose };
