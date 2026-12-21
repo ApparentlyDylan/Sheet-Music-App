@@ -70,7 +70,7 @@ export function newScore(fields) {
   return {
     id: uid(),
     title: 'Untitled',
-    composers: [], genres: [], tags: [], labels: [],
+    composers: [], genres: [], education: [], tags: [], labels: [],
     key: '', rating: 0, difficulty: 0, duration: 0, tempo: 0, timeSig: '4/4',
     reference: '', notes: '',
     fileId: null, pageCount: 0, pageOrder: null,
@@ -183,7 +183,7 @@ export function searchScores(query, list = state.scores.values()) {
   if (!terms.length) return [...list];
   const out = [];
   for (const s of list) {
-    const hay = norm([s.title, ...(s.composers || []), ...(s.genres || []), ...(s.tags || []), ...(s.labels || []), s.key, s.reference].join(' '));
+    const hay = norm([s.title, ...(s.composers || []), ...(s.genres || []), ...(s.education || []), ...(s.tags || []), ...(s.labels || []), s.key, s.reference].join(' '));
     if (terms.every(t => hay.includes(t))) out.push(s);
   }
   return out;

@@ -79,7 +79,7 @@ export function openRearrange(score, onDone) {
           btn('Extract to new score', async () => {
             const title = await promptDialog('New score title', score.title + ' (excerpt)', { ok: 'Create' });
             if (!title) return;
-            const s2 = newScore({ title, fileId: score.fileId, pageCount: score.pageCount, pageOrder: sel.map(i => order[i]), composers: [...score.composers], genres: [...score.genres], tags: [...score.tags] });
+            const s2 = newScore({ title, fileId: score.fileId, pageCount: score.pageCount, pageOrder: sel.map(i => order[i]), composers: [...score.composers], genres: [...score.genres], education: [...(score.education || [])], tags: [...score.tags] });
             await saveScore(s2);
             toast('Created “' + title + '”');
           }, { disabled: !n, class: 'small' }),

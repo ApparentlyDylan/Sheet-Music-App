@@ -3,12 +3,12 @@
 // The version is written here (not only imported) because Safari decides whether
 // there is an update by comparing this file's bytes alone. It must equal
 // js/version.js; the deploy workflow refuses to publish if they differ.
-const STAVE_VERSION = '1.3.5';
+const STAVE_VERSION = '1.3.6';
 const VERSION = 'stave-' + STAVE_VERSION;
 const CORE = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/version.js', './js/app.js', './js/store.js', './js/db.js', './js/ui.js', './js/pdf.js', './js/viewer.js', './js/annotate.js',
-  './js/stamps.js', './js/composers.js', './js/library.js', './js/importer.js', './js/darkroom.js', './js/edit.js', './js/backup.js', './js/settings.js',
+  './js/stamps.js', './js/composers.js', './js/catalogs.js', './js/library.js', './js/importer.js', './js/darkroom.js', './js/edit.js', './js/backup.js', './js/settings.js',
   './js/tools/audio.js', './js/tools/metronome.js', './js/tools/tuner.js', './js/tools/media.js', './js/tools/panel.js',
   './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs', './vendor/pdflib/pdf-lib.esm.min.js',
   './icons/icon-192.png', './icons/apple-touch-icon.png',

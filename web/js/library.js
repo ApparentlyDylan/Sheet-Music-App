@@ -8,11 +8,13 @@ import { openScore, viewer, showPlaceholder } from './viewer.js';
 import { importFiles } from './importer.js';
 import { openDarkroom } from './darkroom.js';
 import { COMPOSERS } from './composers.js';
+import { EDUCATION, TAGS } from './catalogs.js';
 import { openRearrange, exportScore, exportOriginal } from './edit.js';
 
 const FACETS = [
   ['composers', 'Composers', 'person'],
   ['genres', 'Genres', 'genre'],
+  ['education', 'Education', 'education'],
   ['tags', 'Tags', 'tag'],
   ['labels', 'Labels', 'label'],
   ['key', 'Keys', 'key'],
@@ -179,7 +181,8 @@ export function infoView(s) {
         row('Title', title),
         row('Composers', tokenField(s.composers, allValues('composers'), (v) => { s.composers = v; save(); }, 'Add composer', { catalog: COMPOSERS, catalogLabel: 'Composers' })),
         row('Genres', tokenField(s.genres, allValues('genres'), (v) => { s.genres = v; save(); }, 'Add genre')),
-        row('Tags', tokenField(s.tags, allValues('tags'), (v) => { s.tags = v; save(); }, 'Add tag')),
+        row('Education', tokenField(s.education || [], allValues('education'), (v) => { s.education = v; save(); }, 'Add level, grade or use', { catalog: EDUCATION, catalogLabel: 'Common' })),
+        row('Tags', tokenField(s.tags, allValues('tags'), (v) => { s.tags = v; save(); }, 'Add tag', { catalog: TAGS, catalogLabel: 'Common tags' })),
         row('Labels', tokenField(s.labels, allValues('labels'), (v) => { s.labels = v; save(); }, 'Add label')),
         row('Key', h('div', null, keySel, keyList)),
         h('div', { class: 'form-grid' }, row('Duration', dur), row('Tempo', tempo), row('Time', ts)),
