@@ -5,6 +5,7 @@ import { storageEstimate, requestPersistence, db } from './db.js';
 import { createBackup, restoreBackup } from './backup.js';
 import { layout, redrawAllInk, refreshInputHud } from './viewer.js';
 import { purgeAllCanvases } from './pdf.js';
+import { pianoCacheInfo, downloadAllPiano, removePianoDownloads } from './tools/play.js';
 
 export function applyTheme() {
   const t = state.settings.theme;
@@ -50,6 +51,9 @@ export function openSettings() {
         row('Draw with Pencil anytime', toggle(s.pencilAutoAnnotate, (v) => set({ pencilAutoAnnotate: v })), 'Start writing on the page with Pencil to annotate instantly.'),
         row('Only Pencil draws', toggle(s.pencilOnly, (v) => set({ pencilOnly: v, pencilOnlyChosen: true })), 'Your hand can rest on the screen and fingers won\u2019t draw. Needs Apple Pencil or another stylus the iPad recognises as a pencil (e.g. Logitech Crayon); other styluses count as fingers. Turns on by itself the first time a Pencil is used.'),
         row('Show input diagnostics', toggle(s.inputDebug, (v) => set({ inputDebug: v })), 'Shows what the screen receives while you draw, for troubleshooting.'),
+
+        h('h3', { class: 'section-title' }, 'Piano sounds'),
+        pianoSection(),
 
         h('h3', { class: 'section-title' }, 'Storage & backup'),
         row('Library size', usage),
@@ -111,4 +115,29 @@ export function openSettings() {
         h('p', { class: 'hint center' }, `Stave ${self.STAVE_VERSION || ''} · an offline sheet music reader`));
     },
   }, { id: 'settings', side: 'right', width: 'min(460px, 100vw)', onClose: () => redrawAllInk() });
+}
+
+// Score playback downloads only the piano notes a piece needs; this fetches the
+// whole set so any score plays offline.
+function pianoSection() {
+  const info = h('span', { class: 'mini' }, 'Checking…');
+  let busy = false;
+  const refresh = () => pianoCacheInfo().then((i) => {
+    info.textContent = !i ? 'Unavailable (connect to the internet once)' : i.have >= i.total ? `All ${i.total} sounds saved for offline use` : `${i.have} of ${i.total} sounds saved on this iPad`;
+  });
+  refresh();
+  const dl = btn('Download all for offline use', async () => {
+    if (busy) return;
+    busy = true; dl.disabled = true;
+    try {
+      await downloadAllPiano((done, total) => { info.textContent = `Downloading ${done} of ${total}…`; });
+      toast('Piano sounds saved for offline use');
+    } catch { toast('Download stopped. Check the connection and try again.', 4000); }
+    busy = false; dl.disabled = false; refresh();
+  }, { class: 'small' });
+  const rm = btn('Remove', async () => {
+    if (!await confirmDialog('Remove downloaded piano sounds?', { ok: 'Remove', detail: 'They download again when a score is played.' })) return;
+    await removePianoDownloads(); refresh();
+  }, { class: 'small ghost' });
+  return h('div', null, row('Concert grand (Salamander Grand Piano V3)', info, 'Recorded Yamaha C5 by Alexander Holm, CC BY 3.0. Sounds download as scores need them.'), h('div', { class: 'btn-row' }, dl, rm));
 }

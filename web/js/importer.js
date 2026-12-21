@@ -41,17 +41,35 @@ export async function importPdfBytes(bytes, filename, extra = {}) {
   return score;
 }
 
+const NOTATION = /\.(musicxml|mxl|xml|mid|midi)$/i;
+const baseName = (n) => n.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+
 export async function importFiles(files, onProgress) {
   const pdfs = files.filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
-  const others = files.filter(f => !pdfs.includes(f));
+  const notations = files.filter(f => !pdfs.includes(f) && NOTATION.test(f.name));
+  const others = files.filter(f => !pdfs.includes(f) && !notations.includes(f));
   const out = [];
+  const byName = new Map();
   let i = 0;
   for (const f of pdfs) {
     onProgress?.(++i, pdfs.length, f.name);
-    try { out.push(await importPdfFile(f)); }
+    try { const s = await importPdfFile(f); out.push(s); byName.set(baseName(f.name), s); }
     catch (e) { toast(e.message, 4000); }
   }
-  if (others.length && !others.every(f => f.type.startsWith('image/'))) toast('Only PDF files can be imported here. Use Darkroom for photos.');
+  // A MusicXML/MIDI file is attached to the PDF with the same name (or the only PDF
+  // in this import, or an existing score with that title) so the score can be played.
+  if (notations.length) {
+    const { attachNotation } = await import('./tools/play.js');
+    for (const nf of notations) {
+      const key = baseName(nf.name);
+      const target = byName.get(key) || (out.length === 1 && notations.length === 1 ? out[0] : null)
+        || [...state.scores.values()].find(s => s.title.trim().toLowerCase() === key);
+      if (!target) { toast(`Open the score for ${nf.name}, then attach it in Tools ▸ Play`, 4500); continue; }
+      try { await attachNotation(target, nf); toast(`${nf.name} attached to “${target.title}” for playback`, 3000); }
+      catch (e) { toast(e.message, 4500); }
+    }
+  }
+  if (others.length && !others.every(f => f.type.startsWith('image/'))) toast('Only PDF, MusicXML and MIDI files can be imported here. Use Darkroom for photos.');
   return { scores: out, images: others.filter(f => f.type.startsWith('image/')) };
 }
 

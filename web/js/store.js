@@ -33,6 +33,9 @@ export const DEFAULT_SETTINGS = {
   pencilOnly: false,        // finger never draws in annotation mode
   pencilOnlyChosen: false,  // user set pencilOnly themselves (no auto-switch)
   inputDebug: false,        // on-screen readout of pointer/touch input
+  playTempo: 1,             // score playback speed (1 = written tempo)
+  playVolume: 0.85,
+  playFollow: true,         // turn pages with the music
   pencilAutoAnnotate: true, // drawing with Pencil enters annotation mode
   renderQuality: 'high',    // standard | high
   a4: 440,
@@ -106,6 +109,8 @@ export async function deleteScore(id) {
     await db.delete('files', score.fileId);
     await db.deletePrefix('thumbs', score.fileId + ':');
   }
+  const nf = score.notation?.fileId;
+  if (nf && ![...state.scores.values()].some(s => s.notation?.fileId === nf)) await db.delete('files', nf);
   await db.deletePrefix('annotations', id + ':');
   const audio = (await db.getAll('audio')).filter(a => a.scoreId === id);
   if (audio.length) await db.deleteMany('audio', audio.map(a => a.id));

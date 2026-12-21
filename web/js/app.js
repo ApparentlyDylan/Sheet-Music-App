@@ -8,6 +8,7 @@ import { openLibrary, openBookmarks, openSetlists, openInfo, handleIncomingFiles
 import { openSettings, applyTheme } from './settings.js';
 import { openTools, loadScoreTempo } from './tools/panel.js';
 import { toggleMetronome, metro } from './tools/metronome.js';
+import { onPlay, play, isPlaying, togglePlayback } from './tools/play.js';
 import { openRearrange, openCrop, exportScore } from './edit.js';
 import { openDarkroom } from './darkroom.js';
 import { tracksFor, playTrack, togglePlay, player } from './tools/media.js';
@@ -31,6 +32,7 @@ async function boot() {
   on('library', () => { if (V.viewer.score && !state.scores.has(V.viewer.score.id)) V.closeScore(); paintChrome(); });
   on('opened', (s) => { loadScoreTempo(s); scrubberFor = null; });
   document.addEventListener('metronome', paintMetroPill);
+  onPlay(paintPlayPill);
   buildTopbar();
   setupKeyboard();
   setupDrops();
@@ -152,6 +154,19 @@ function paintChrome() {
   ret.hidden = !v.returnStack.length;
   paintModeBanner();
   paintMetroPill();
+  paintPlayPill();
+}
+
+// Mini player: shown once a score has been played, so playback can be paused
+// with the Tools panel closed.
+function paintPlayPill() {
+  const el = $('play-pill');
+  const on = play.started && play.perf && play.scoreId === V.viewer.score?.id && !V.viewer.performance;
+  el.hidden = !on;
+  if (!on) return;
+  const m = play.perf.measures[play.measure];
+  el.textContent = `${isPlaying() ? '❚❚' : '▶\uFE0E'}  Bar ${m?.number ?? 1}`;
+  el.setAttribute('aria-label', (isPlaying() ? 'Pause' : 'Play') + ', bar ' + (m?.number ?? 1));
 }
 
 function paintMetroPill() {
@@ -279,6 +294,7 @@ function wireStatic() {
   $('empty-library').addEventListener('click', () => openLibrary());
   $('return-pill').addEventListener('click', () => V.goBack());
   $('metro-pill').addEventListener('click', () => toggleMetronome());
+  $('play-pill').addEventListener('click', () => togglePlayback());
   document.addEventListener('panelclose', () => { if (A.anno.active) A.refreshToolbar(); });
 }
 

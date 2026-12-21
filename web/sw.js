@@ -3,13 +3,17 @@
 // The version is written here (not only imported) because Safari decides whether
 // there is an update by comparing this file's bytes alone. It must equal
 // js/version.js; the deploy workflow refuses to publish if they differ.
-const STAVE_VERSION = '1.3.6';
+const STAVE_VERSION = '1.4.0';
 const VERSION = 'stave-' + STAVE_VERSION;
+// Piano samples are large and versioned by name, so they live in their own cache
+// that app updates leave alone (must match PIANO_CACHE in js/tools/play.js).
+const PIANO_CACHE = 'piano-samples-v1';
 const CORE = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/version.js', './js/app.js', './js/store.js', './js/db.js', './js/ui.js', './js/pdf.js', './js/viewer.js', './js/annotate.js',
   './js/stamps.js', './js/composers.js', './js/catalogs.js', './js/library.js', './js/importer.js', './js/darkroom.js', './js/edit.js', './js/backup.js', './js/settings.js',
-  './js/tools/audio.js', './js/tools/metronome.js', './js/tools/tuner.js', './js/tools/media.js', './js/tools/panel.js',
+  './js/tools/audio.js', './js/tools/metronome.js', './js/tools/tuner.js', './js/tools/media.js', './js/tools/panel.js', './js/tools/play.js',
+  './js/playback/notation-midi.js', './js/playback/notation-musicxml.js', './js/playback/notation-render.js', './js/playback/notation-time.js', './js/playback/notation-unfold.js', './js/playback/notation-unzip.js', './js/playback/notation.js', './js/playback/piano.js', './js/playback/player.js', './js/playback/reverb.js',
   './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs', './vendor/pdflib/pdf-lib.esm.min.js',
   './icons/icon-192.png', './icons/apple-touch-icon.png',
 ];
@@ -51,7 +55,7 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k !== VERSION) await caches.delete(k);
+    for (const k of await caches.keys()) if (k !== VERSION && k !== PIANO_CACHE) await caches.delete(k);
     await self.clients.claim();
   })());
 });
@@ -62,6 +66,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // never touch cross-origin requests
   if (url.searchParams.has('fresh')) return; // version checks go straight to the server
+  if (url.pathname.includes('/audio/piano/')) { e.respondWith(pianoFetch(e, req, url)); return; }
   if (req.mode === 'navigate') {
     // Cache first: Stave opens instantly, even with no or bad Wi-Fi. New versions arrive through
     // the service worker update check (js/version.js) and the page reloads into them.
@@ -77,3 +82,25 @@ self.addEventListener('fetch', (e) => {
     return res;
   })());
 });
+
+// Piano sounds: cache-first (they never change under the same name); the manifest
+// is network-first so a rebuilt sample set is noticed, with the cache as fallback.
+async function pianoFetch(e, req, url) {
+  const cache = await caches.open(PIANO_CACHE);
+  if (url.pathname.endsWith('manifest.json')) {
+    try {
+      const res = await fetch(req, { cache: 'no-cache' });
+      if (res.ok) e.waitUntil(cache.put(req, res.clone()));
+      return res;
+    } catch {
+      const hit = await cache.match(req);
+      if (hit) return hit;
+      throw new Error('offline');
+    }
+  }
+  const hit = await cache.match(req);
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (res.ok && res.type === 'basic') e.waitUntil(cache.put(req, res.clone()));
+  return res;
+}

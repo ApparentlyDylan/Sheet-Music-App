@@ -161,6 +161,10 @@ body.performance .page-badge { opacity: .55; }
 .return-pill { left: calc(var(--safe-l) + 14px); bottom: calc(var(--safe-b) + 108px); padding: 7px 13px; font-size: 14px; background: rgba(36, 89, 214, .88); color: #fff; }
 body.chrome-hidden .return-pill { bottom: calc(var(--safe-b) + 14px); }
 .return-pill:not([hidden]) ~ .metro-pill { left: calc(var(--safe-l) + 110px); }
+.play-pill { right: calc(var(--safe-r) + 14px); bottom: calc(var(--safe-b) + 108px); background: var(--surface-solid); color: var(--text); font-variant-numeric: tabular-nums; }
+body.chrome-hidden .play-pill { bottom: calc(var(--safe-b) + 56px); }
+.play-status { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; margin: 4px 0 2px; }
+.play-file { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .metro-pill { left: calc(var(--safe-l) + 14px); bottom: calc(var(--safe-b) + 108px); background: var(--accent); color: var(--accent-ink); font-variant-numeric: tabular-nums; }
 body.chrome-hidden .metro-pill { bottom: calc(var(--safe-b) + 14px); }
 .beat-flash { position: fixed; inset: 0; z-index: 14; pointer-events: none; box-shadow: inset 0 0 0 0 transparent; }

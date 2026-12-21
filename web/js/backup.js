@@ -99,7 +99,7 @@ export async function createBackup(onProgress) {
     files: files.map(({ blob, ...rest }) => rest),
   };
   const entries = [{ name: 'manifest.json', blob: new Blob([JSON.stringify(manifest)], { type: 'application/json' }) }];
-  for (const f of files) entries.push({ name: `files/${f.id}.pdf`, blob: f.blob });
+  for (const f of files) entries.push({ name: `files/${f.id}.${f.kind === 'notation' ? 'notation' : 'pdf'}`, blob: f.blob });
   for (const a of audio) entries.push({ name: `audio/${a.id}`, blob: a.blob });
   onProgress?.('Packing ' + entries.length + ' items…');
   return makeZip(entries);
@@ -117,8 +117,9 @@ export async function restoreBackup(blob, { replace = false } = {}) {
   const ok = (x) => x && typeof x === 'object' && ID_RE.test(String(x.id ?? 'x'));
   for (const f of manifest.files || []) {
     if (!ok(f)) continue;
-    const b = files.get(`files/${f.id}.pdf`);
-    if (b) await db.put('files', { ...f, blob: new Blob([b], { type: 'application/pdf' }) });
+    const notation = f.kind === 'notation';
+    const b = files.get(`files/${f.id}.${notation ? 'notation' : 'pdf'}`);
+    if (b) await db.put('files', { ...f, blob: new Blob([b], notation ? {} : { type: 'application/pdf' }) });
   }
   for (const a of manifest.audio || []) {
     if (!ok(a)) continue;

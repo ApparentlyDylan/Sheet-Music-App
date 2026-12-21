@@ -124,7 +124,7 @@ function importMenu(anchor, nav) {
 }
 
 export async function doImport(nav) {
-  const files = await pickFiles('application/pdf,.pdf', true);
+  const files = await pickFiles('application/pdf,.pdf,.mid,.midi,audio/midi,.musicxml,.mxl', true);
   if (!files.length) return;
   await handleIncomingFiles(files);
   nav?.refresh();

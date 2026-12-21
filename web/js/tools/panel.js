@@ -7,6 +7,7 @@ import { playTone, midiToFreq, NOTE_NAMES, audioCtx } from './audio.js';
 import { tracksFor, addTrack, player, onPlayer, playTrack, togglePlay, loadTrack, startRecording, stopRecording, recorder, unloadPlayer } from './media.js';
 import { db } from '../db.js';
 import { viewer, next as nextPage } from '../viewer.js';
+import { buildPlay } from './play.js';
 
 let lastTab = 'metronome';
 
@@ -19,11 +20,11 @@ export function openTools(tab = lastTab) {
       cleanup?.(); cleanup = null;
       const body = h('div', { class: 'tools' });
       const tabs = segmented([
-        ['metronome', 'Metronome'], ['tuner', 'Tuner'], ['pitch', 'Pitch'], ['piano', 'Piano'], ['audio', 'Audio'],
+        ['play', 'Play'], ['metronome', 'Metronome'], ['tuner', 'Tuner'], ['pitch', 'Pitch'], ['piano', 'Piano'], ['audio', 'Audio'],
       ], lastTab, (v) => { lastTab = v; nav.refresh(); });
       const content = h('div', { class: 'tool-content' });
       body.append(tabs, content);
-      const builders = { metronome: buildMetronome, tuner: buildTuner, pitch: buildPitch, piano: buildPiano, audio: buildAudio };
+      const builders = { play: buildPlay, metronome: buildMetronome, tuner: buildTuner, pitch: buildPitch, piano: buildPiano, audio: buildAudio };
       cleanup = builders[lastTab](content, nav) || null;
       return body;
     },
